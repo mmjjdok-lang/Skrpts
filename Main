@@ -1,0 +1,1060 @@
+local Rayfield = loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
+
+local Window = Rayfield:CreateWindow({
+Name = "HA Hub",
+LoadingTitle = "HA Hub",
+LoadingSubtitle = "By HA",
+ConfigurationSaving = {
+Enabled = true,
+FolderName = "HA_Hub_Config",
+FileName = "HA_Hub_Settings"
+},
+Discord = {
+Enabled = false
+},
+KeySystem = false
+})
+
+-- Services
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+-- Variables
+local SpeedValue = 16
+local SpeedEnabled = false
+local InfiniteJump = false
+local FlySpeed = 100
+local GraphicsLevel = 10
+
+-- MM2 Global Variables
+local AutoAimbotMurdererEnabled = false
+local EspEnabled = false
+local TeleportToGunEnabled = false
+local AutoShootMurdererEnabled = false
+local InvisibilityEnabled = false
+
+local AimbotConnection
+local EspConnection
+local GunConnection
+local ShootConnection
+
+local EspObjects = {}
+local OriginalTransparencies = {}
+local SavedPosition = nil
+local PositionLock = false
+
+-- حفظ الإعدادات الافتراضية للإضاءة من أجل إعادتها عند الإغلاق
+local DefaultLighting = {
+Brightness = Lighting.Brightness,
+ClockTime = Lighting.ClockTime,
+Ambient = Lighting.Ambient,
+OutdoorAmbient = Lighting.OutdoorAmbient,
+ColorShift_Top = Lighting.ColorShift_Top,
+ColorShift_Bottom = Lighting.ColorShift_Bottom,
+EnvironmentDiffuseScale = Lighting.EnvironmentDiffuseScale,
+EnvironmentSpecularScale = Lighting.EnvironmentSpecularScale,
+GlobalShadows = Lighting.GlobalShadows
+}
+
+-- Tabs
+local MainTab = Window:CreateTab("الرئيسية", 4483362458)
+local MM2Tab = Window:CreateTab("MM2 المطور", 4483362458) -- التبويب الجديد المدمج فيه سكربت عبدالله
+local TeleportTab = Window:CreateTab("تليبورت", 4483362458)
+local AntiFlingTab = Window:CreateTab("مضاد فلنق", 4483362458)
+local PlayersTab = Window:CreateTab("اللاعبين", 4483362458)
+local HelperTab = Window:CreateTab("مساعد", 4483362458)
+local StealTab = Window:CreateTab("Steal", 4483362458)
+local EscapeTab = Window:CreateTab("الهروب", 4483362458)
+local ESPTab = Window:CreateTab("ESP", 4483362458)
+local CreditsTab = Window:CreateTab("الحقوق", 4483362458)
+local SettingsTab = Window:CreateTab("الإعدادات", 4483362458)
+
+-- ==========================================
+-- [ دالات مساعدة لسكربت MM2 ]
+-- ==========================================
+local function GetEspColor(Player)
+if Player.Character then
+local tools = {}
+for _, v in ipairs(Player.Character:GetChildren()) do if v:IsA("Tool") then table.insert(tools, v.Name:lower()) end end
+if Player:FindFirstChild("Backpack") then
+for _, v in ipairs(Player.Backpack:GetChildren()) do if v:IsA("Tool") then table.insert(tools, v.Name:lower()) end end
+end
+for _, toolName in ipairs(tools) do
+if toolName:find("knife") or toolName:find("blade") or toolName:find("sword") or toolName:find("سكين") then return Color3.fromRGB(255, 0, 0)
+elseif toolName:find("gun") or toolName:find("pistol") or toolName:find("مسدس") then return Color3.fromRGB(0, 0, 255) end
+end
+end
+return Color3.fromRGB(0, 255, 0)
+end
+
+local function FindMurderer()
+for _, player in ipairs(Players:GetPlayers()) do
+if player ~= LocalPlayer and player.Character then
+if GetEspColor(player) == Color3.fromRGB(255, 0, 0) then return player end
+end
+end
+return nil
+end
+
+local function GetDroppedGun()
+for _, v in pairs(Workspace:GetDescendants()) do
+if v:IsA("Tool") and (v.Name:lower():find("gun") or v.Name == "Gun") then
+return v:FindFirstChild("Handle")
+elseif v:IsA("BasePart") and v.Name == "Handle" then
+if v.Parent and (v.Parent.Name:lower():find("gun") or v.Parent.Name:lower():find("drop") or v.Parent.Name == "Gun") then
+return v
+end
+end
+end
+return nil
+end
+
+local function ClearEsp()
+for _, obj in pairs(EspObjects) do if obj then obj:Destroy() end end
+table.clear(EspObjects)
+end
+
+local function GrabGun()
+local GunHandle = GetDroppedGun()
+local MyChar = LocalPlayer.Character
+if GunHandle and MyChar and MyChar:FindFirstChild("HumanoidRootPart") then
+local root = MyChar.HumanoidRootPart
+GunHandle.CFrame = root.CFrame
+firetouchinterest(root, GunHandle, 0)
+task.wait(0.05)
+firetouchinterest(root, GunHandle, 1)
+return true
+end
+return false
+end
+
+-- ==========================================
+-- [ MM2 المطور Tab Components ]
+-- ==========================================
+
+MM2Tab:CreateToggle({
+Name = "تفعيل سويتش الـ AIM (آلي على القاتل)",
+CurrentValue = false,
+Flag = "MM2_Aimbot",
+Callback = function(state)
+AutoAimbotMurdererEnabled = state
+if state then
+AimbotConnection = RunService.RenderStepped:Connect(function()
+local Murderer = FindMurderer()
+if Murderer and Murderer.Character then
+local BodyPart = Murderer.Character:FindFirstChild("HumanoidRootPart") or Murderer.Character:FindFirstChild("UpperTorso")
+if BodyPart then Camera.CFrame = CFrame.new(Camera.CFrame.Position, BodyPart.Position) end
+end
+end)
+else
+if AimbotConnection then AimbotConnection:Disconnect() end
+end
+end
+})
+
+MM2Tab:CreateToggle({
+Name = "رادار كاشف الأسلحة الاستباقي ESP",
+CurrentValue = false,
+Flag = "MM2_Esp",
+Callback = function(state)
+EspEnabled = state
+if state then
+EspConnection = RunService.Heartbeat:Connect(function()
+ClearEsp()
+for _, player in ipairs(Players:GetPlayers()) do
+if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+local Highlight = Instance.new("Highlight")
+Highlight.Adornee = player.Character
+local Color = GetEspColor(player)
+Highlight.FillColor = Color
+Highlight.OutlineColor = Color
+Highlight.FillTransparency = 0.5
+Highlight.Parent = game:GetService("CoreGui")
+table.insert(EspObjects, Highlight)
+end
+end
+end)
+else
+if EspConnection then EspConnection:Disconnect() end ClearEsp()
+end
+end
+})
+
+local HasNotified = false
+MM2Tab:CreateToggle({
+Name = "الانتقال والرقابة للمسدس الساقط",
+CurrentValue = false,
+Flag = "MM2_AutoGun",
+Callback = function(state)
+TeleportToGunEnabled = state
+if state then
+HasNotified = false
+GunConnection = RunService.Heartbeat:Connect(function()
+local MyChar = LocalPlayer.Character
+local MyRoot = MyChar and MyChar:FindFirstChild("HumanoidRootPart")
+if MyRoot then
+local DroppedGun = GetDroppedGun()
+if DroppedGun then
+if not HasNotified then
+Rayfield:Notify({Title = "تنبيه", Content = "⚠️ مسدس الشريف سقط على الأرض! جاري الانتقال...", Duration = 3})
+HasNotified = true
+end
+MyRoot.CFrame = DroppedGun.CFrame + Vector3.new(0, 1, 0)
+else
+HasNotified = false
+end
+end
+end)
+else
+if GunConnection then GunConnection:Disconnect() end
+end
+end
+})
+
+MM2Tab:CreateToggle({
+Name = "تفعيل سبام دائم فوري للأداة الممسوكة",
+CurrentValue = false,
+Flag = "MM2_AutoShoot",
+Callback = function(state)
+AutoShootMurdererEnabled = state
+if state then
+ShootConnection = RunService.RenderStepped:Connect(function()
+local MyChar = LocalPlayer.Character
+local CurrentTool = MyChar and MyChar:FindFirstChildOfClass("Tool")
+if CurrentTool then
+CurrentTool:Activate()
+end
+end)
+else
+if ShootConnection then ShootConnection:Disconnect() end
+end
+end
+})
+
+MM2Tab:CreateToggle({
+Name = "تفعيل نمط الاختفاء الشفاف الكامل",
+CurrentValue = false,
+Flag = "MM2_Invisible",
+Callback = function(state)
+InvisibilityEnabled = state
+local Character = LocalPlayer.Character
+if not Character then return end
+
+if state then
+for _, child in ipairs(Character:GetDescendants()) do
+if child:IsA("BasePart") or child:IsA("Decal") or child:IsA("Texture") then
+OriginalTransparencies[child] = child.Transparency
+child.Transparency = 0.75
+elseif child:IsA("SelectionBox") or child:IsA("BoxHandleAdornment") then
+child.Visible = false
+end
+end
+Rayfield:Notify({Title = "الاختفاء", Content = "👻 تم تفعيل وضع الاختفاء الشفاف الكامل!", Duration = 3})
+else
+for child, originalValue in pairs(OriginalTransparencies) do
+if child and child.Parent then
+child.Transparency = originalValue
+end
+end
+table.clear(OriginalTransparencies)
+Rayfield:Notify({Title = "الاختفاء", Content = "👤 تم إلغاء وضع الاختفاء وعُدت طبيعياً!", Duration = 3})
+end
+
+end
+})
+
+MM2Tab:CreateButton({
+Name = "جذب وسحب المسدس تلقائياً [⭐]",
+Callback = function()
+local success = GrabGun()
+if success then
+Rayfield:Notify({Title = "نجاح", Content = "⚡ تم جذب مسدس الشريف ليدك والتقاطه فوراً!", Duration = 3})
+else
+Rayfield:Notify({Title = "خطأ", Content = "❌ لم يتم العثور على المسدس، أو أنه لم يسقط بعد!", Duration = 3})
+end
+end
+})
+
+-- AntiFling / Position Tab
+AntiFlingTab:CreateButton({
+Name = "حفظ مكاني",
+Callback = function()
+local Character = LocalPlayer.Character
+if Character and Character:FindFirstChild("HumanoidRootPart") then
+SavedPosition = Character.HumanoidRootPart.CFrame
+Rayfield:Notify({
+Title = "تم الحفظ",
+Content = "تم حفظ موقعك بنجاح",
+Duration = 3
+})
+end
+end
+})
+
+AntiFlingTab:CreateToggle({
+Name = "تثبيت بالمكان المحفوظ",
+CurrentValue = false,
+Flag = "PositionLock",
+Callback = function(Value)
+PositionLock = Value
+if Value then
+if not SavedPosition then
+Rayfield:Notify({
+Title = "خطأ",
+Content = "احفظ مكانك أولاً",
+Duration = 3
+})
+PositionLock = false
+return
+end
+task.spawn(function()
+while PositionLock do
+local Character = LocalPlayer.Character
+local Root = Character and Character:FindFirstChild("HumanoidRootPart")
+if Root and SavedPosition then
+local Distance = (Root.Position - SavedPosition.Position).Magnitude
+if Distance > 2 then
+Root.CFrame = SavedPosition
+end
+end
+task.wait(0)
+end
+end)
+end
+end
+})
+
+-- Main Tab Components
+MainTab:CreateSlider({
+Name = "سرعة اللاعب",
+Range = {0, 1000},
+Increment = 1,
+Suffix = "Speed",
+CurrentValue = 16,
+Flag = "PlayerSpeed",
+Callback = function(Value)
+SpeedValue = Value
+if SpeedEnabled then
+local Character = LocalPlayer.Character
+if Character then
+local Humanoid = Character:FindFirstChildOfClass("Humanoid")
+if Humanoid then
+Humanoid.WalkSpeed = SpeedValue
+end
+end
+end
+end
+})
+
+MainTab:CreateParagraph({
+Title = "ملاحظة",
+Content = "انتبه: إذا كانت السرعة 1000 قد لا تستطيع التوقف بسهولة."
+})
+
+MainTab:CreateToggle({
+Name = "تفعيل السرعة",
+CurrentValue = false,
+Flag = "SpeedToggle",
+Callback = function(Value)
+SpeedEnabled = Value
+local Character = LocalPlayer.Character
+if Character then
+local Humanoid = Character:FindFirstChildOfClass("Humanoid")
+if Humanoid then
+if Value then
+Humanoid.WalkSpeed = SpeedValue
+else
+Humanoid.WalkSpeed = 16
+end
+end
+end
+end
+})
+
+MainTab:CreateToggle({
+Name = "Infinite Jump",
+CurrentValue = false,
+Flag = "InfiniteJump",
+Callback = function(Value)
+InfiniteJump = Value
+end
+})
+
+UserInputService.JumpRequest:Connect(function()
+if InfiniteJump then
+local Character = LocalPlayer.Character
+local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
+if Humanoid then
+Humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+end
+end
+end)
+
+local Noclip = false
+local NoclipConnection
+
+MainTab:CreateToggle({
+Name = "Noclip",
+CurrentValue = false,
+Flag = "NoclipToggle",
+Callback = function(Value)
+Noclip = Value
+if Noclip then
+NoclipConnection = game:GetService("RunService").Stepped:Connect(function()
+local Character = LocalPlayer.Character
+if Character then
+for _, Part in ipairs(Character:GetDescendants()) do
+if Part:IsA("BasePart") then
+Part.CanCollide = false
+end
+end
+end
+end)
+else
+if NoclipConnection then
+NoclipConnection:Disconnect()
+NoclipConnection = nil
+end
+local Character = LocalPlayer.Character
+if Character then
+for _, Part in ipairs(Character:GetDescendants()) do
+if Part:IsA("BasePart") then
+Part.CanCollide = true
+end
+end
+end
+end
+end
+})
+
+local SpinEnabled = false
+local SpinSpeed = 100
+local SpinConnection
+
+MainTab:CreateSlider({
+Name = "Spin Speed",
+Range = {0, 10000},
+Increment = 10,
+Suffix = "Speed",
+CurrentValue = 100,
+Flag = "SpinSpeed",
+Callback = function(Value)
+SpinSpeed = Value
+end
+})
+
+MainTab:CreateToggle({
+Name = "Spin",
+CurrentValue = false,
+Flag = "SpinToggle",
+Callback = function(Value)
+SpinEnabled = Value
+if Value then
+SpinConnection = game:GetService("RunService").RenderStepped:Connect(function()
+local Character = LocalPlayer.Character
+local Root = Character and Character:FindFirstChild("HumanoidRootPart")
+if Root then
+Root.CFrame = Root.CFrame * CFrame.Angles(0, math.rad(SpinSpeed), 0)
+end
+end)
+else
+if SpinConnection then
+SpinConnection:Disconnect()
+SpinConnection = nil
+end
+end
+end
+})
+
+local InstantPrompt = false
+
+MainTab:CreateToggle({
+Name = "Instant Prompt",
+CurrentValue = false,
+Flag = "InstantPrompt",
+Callback = function(Value)
+InstantPrompt = Value
+if Value then
+for _, prompt in pairs(workspace:GetDescendants()) do
+if prompt:IsA("ProximityPrompt") then
+prompt.HoldDuration = 0
+prompt.MaxActivationDistance = 10
+end
+end
+else
+for _, prompt in pairs(workspace:GetDescendants()) do
+if prompt:IsA("ProximityPrompt") then
+prompt.HoldDuration = 1
+prompt.MaxActivationDistance = 10
+end
+end
+end
+end
+})
+
+MainTab:CreateSlider({
+Name = "Fly Speed",
+Range = {10, 3000},
+Increment = 5,
+Suffix = "Fly",
+CurrentValue = 100,
+Flag = "FlySpeed",
+Callback = function(Value)
+FlySpeed = Value
+end
+})
+
+local Flying = false
+local FlyBV
+local FlyBG
+local FlyConnection
+
+MainTab:CreateToggle({
+Name = "Flying",
+CurrentValue = false,
+Flag = "FlyingToggle",
+Callback = function(Value)
+Flying = Value
+local Character = LocalPlayer.Character
+local Root = Character and Character:FindFirstChild("HumanoidRootPart")
+if not Root then return end
+
+if Value then
+FlyBV = Instance.new("BodyVelocity")
+FlyBV.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+FlyBV.Velocity = Vector3.zero
+FlyBV.Parent = Root
+
+FlyBG = Instance.new("BodyGyro")            
+ FlyBG.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)            
+ FlyBG.P = 10000            
+ FlyBG.Parent = Root            
+
+ FlyConnection = game:GetService("RunService").RenderStepped:Connect(function()            
+    local Camera = workspace.CurrentCamera            
+    FlyBG.CFrame = Camera.CFrame            
+    FlyBV.Velocity = Camera.CFrame.LookVector * FlySpeed            
+ end)
+
+else
+if FlyConnection then FlyConnection:Disconnect() FlyConnection = nil end
+if FlyBV then FlyBV:Destroy() FlyBV = nil end
+if FlyBG then FlyBG:Destroy() FlyBG = nil end
+end
+
+end
+})
+
+-- Players Tab
+PlayersTab:CreateButton({
+Name = "Bring & Freeze All Players",
+Callback = function()
+local MyCharacter = LocalPlayer.Character
+local MyRoot = MyCharacter and MyCharacter:FindFirstChild("HumanoidRootPart")
+if not MyRoot then
+Rayfield:Notify({Title = "خطأ", Content = "لم يتم العثور على شخصيتك!", Duration = 3})
+return
+end
+
+local TargetCFrame = MyRoot.CFrame * CFrame.new(0, 0, -5)
+local FrozenParts = {}
+
+for _, Player in ipairs(Players:GetPlayers()) do
+if Player ~= LocalPlayer and Player.Character then
+local Root = Player.Character:FindFirstChild("HumanoidRootPart")
+if Root then
+Root.CFrame = TargetCFrame
+Root.Anchored = true
+table.insert(FrozenParts, Root)
+end
+end
+end
+
+Rayfield:Notify({
+Title = "Bring & Freeze",
+Content = "تم جلب جميع اللاعبين في السيرفر وتثبيتهم لمدة 5 ثوانٍ!",
+Duration = 3
+})
+
+task.delay(5, function()
+for _, Root in ipairs(FrozenParts) do
+if Root and Root.Parent then
+Root.Anchored = false
+end
+end
+Rayfield:Notify({
+Title = "Freeze Ended",
+Content = "تم فك تثبيت اللاعبين الآن.",
+Duration = 3
+})
+end)
+
+end
+})
+
+-- Fast Tools UI Toggle
+MainTab:CreateToggle({
+Name = "Fast Tools UI",
+CurrentValue = false,
+Flag = "FastToolsUI",
+Callback = function(Value)
+if Value then
+if game:GetService("CoreGui"):FindFirstChild("FastTools") then
+game:GetService("CoreGui").FastTools:Destroy()
+end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "FastTools"
+ScreenGui.Parent = game:GetService("CoreGui")
+
+local Main = Instance.new("Frame")      
+ Main.Parent = ScreenGui      
+ Main.Size = UDim2.new(0,250,0,140)      
+ Main.Position = UDim2.new(0.5,-125,0.5,-70)      
+ Main.BackgroundColor3 = Color3.fromRGB(18,18,18)      
+ Main.Active = true      
+ Main.Draggable = true      
+
+ local MainCorner = Instance.new("UICorner")            
+ MainCorner.CornerRadius = UDim.new(0,12)            
+ MainCorner.Parent = Main            
+
+ local Stroke = Instance.new("UIStroke")            
+ Stroke.Parent = Main            
+ Stroke.Color = Color3.fromRGB(60,60,60)            
+ Stroke.Thickness = 1.5            
+
+ local Title = Instance.new("TextLabel")            
+ Title.Parent = Main            
+ Title.Size = UDim2.new(1,0,0,30)            
+ Title.BackgroundTransparency = 1            
+ Title.Text = "Fast Tools"            
+ Title.Font = Enum.Font.GothamBold            
+ Title.TextSize = 18            
+ Title.TextColor3 = Color3.fromRGB(255,255,255)            
+
+ local function CreateToggle(Name,YPos,Callback)            
+    local Label = Instance.new("TextLabel")            
+    Label.Parent = Main            
+    Label.Size = UDim2.new(0,150,0,25)            
+    Label.Position = UDim2.new(0,10,0,YPos)            
+    Label.BackgroundTransparency = 1            
+    Label.Text = Name            
+    Label.Font = Enum.Font.GothamBold            
+    Label.TextSize = 14            
+    Label.TextColor3 = Color3.fromRGB(255,255,255)            
+    Label.TextXAlignment = Enum.TextXAlignment.Left            
+
+    local Toggle = Instance.new("TextButton")            
+    Toggle.Parent = Main            
+    Toggle.Size = UDim2.new(0,42,0,22)            
+    Toggle.Position = UDim2.new(1,-55,0,YPos+1)            
+    Toggle.Text = ""            
+    Toggle.BackgroundColor3 = Color3.fromRGB(70,70,70)            
+
+    local ToggleCorner = Instance.new("UICorner")            
+    ToggleCorner.CornerRadius = UDim.new(1,0)            
+    ToggleCorner.Parent = Toggle            
+
+    local Ball = Instance.new("Frame")            
+    Ball.Parent = Toggle            
+    Ball.Size = UDim2.new(0,18,0,18)            
+    Ball.Position = UDim2.new(0,2,0.5,-9)            
+    Ball.BackgroundColor3 = Color3.fromRGB(255,255,255)            
+
+    local BallCorner = Instance.new("UICorner")            
+    BallCorner.CornerRadius = UDim.new(1,0)            
+    BallCorner.Parent = Ball            
+
+    local Enabled = false            
+
+    Toggle.MouseButton1Click:Connect(function()            
+       Enabled = not Enabled            
+       if Enabled then            
+          Toggle.BackgroundColor3 = Color3.fromRGB(0,170,255)            
+          Ball.Position = UDim2.new(1,-20,0.5,-9)            
+       else            
+          Toggle.BackgroundColor3 = Color3.fromRGB(70,70,70)            
+          Ball.Position = UDim2.new(0,2,0.5,-9)            
+       end            
+       Callback(Enabled)            
+    end)            
+ end            
+
+ CreateToggle("⚡ Speed 30",45,function(State)            
+    local Character = LocalPlayer.Character            
+    if Character and Character:FindFirstChild("Humanoid") then            
+       Character.Humanoid.WalkSpeed = State and 30 or 16            
+    end            
+ end)            
+
+ _G.AutoPrompt = false            
+
+ CreateToggle("🚪 Auto Prompt",80,function(State)            
+    _G.AutoPrompt = State            
+ end)            
+
+ task.spawn(function()            
+    while task.wait(0.05) do            
+       if _G.AutoPrompt then            
+          for _,v in ipairs(workspace:GetDescendants()) do            
+             if v:IsA("ProximityPrompt") then            
+                pcall(function()            
+                   fireproximityprompt(v)            
+                end)            
+             end            
+          end            
+       end            
+    end            
+ end)
+
+else
+local ExistingGui = game:GetService("CoreGui"):FindFirstChild("FastTools")
+if ExistingGui then
+ExistingGui:Destroy()
+end
+end
+
+end
+})
+
+-- Teleport Tab
+local SelectedPlayer = nil
+local PlayerList = {}
+
+local function updatePlayerList()
+table.clear(PlayerList)
+for _, Player in ipairs(Players:GetPlayers()) do
+if Player ~= LocalPlayer then
+table.insert(PlayerList, Player.Name)
+end
+end
+end
+updatePlayerList()
+
+local PlayerDropdown = TeleportTab:CreateDropdown({
+Name = "اختر اللاعب",
+Options = PlayerList,
+CurrentOption = "",
+MultipleOptions = false,
+Flag = "TargetPlayerDropdown",
+Callback = function(Option)
+SelectedPlayer = Players:FindFirstChild(Option[1] or Option)
+end
+})
+
+Players.PlayerAdded:Connect(function() updatePlayerList() PlayerDropdown:Refresh(PlayerList, true) end)
+Players.PlayerRemoving:Connect(function() updatePlayerList() PlayerDropdown:Refresh(PlayerList, true) end)
+
+TeleportTab:CreateButton({
+Name = "الانتقال للاعب",
+Callback = function()
+if SelectedPlayer and SelectedPlayer.Character then
+local TargetRoot = SelectedPlayer.Character:FindFirstChild("HumanoidRootPart")
+local MyRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+if TargetRoot and MyRoot then
+MyRoot.CFrame = TargetRoot.CFrame + Vector3.new(0,3,0)
+end
+else
+Rayfield:Notify({Title = "خطأ", Content = "يرجى تحديد لاعب من القائمة أولاً!", Duration = 3})
+end
+end
+})
+
+TeleportTab:CreateButton({
+Name = "اضغط لحفظ منطقتك",
+Callback = function()
+local Root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+if Root then
+SavedPosition = Root.CFrame
+Rayfield:Notify({Title = "تم الحفظ", Content = "تم حفظ موقعك الحالي للعودة إليه لاحقاً", Duration = 3})
+end
+end
+})
+
+TeleportTab:CreateButton({
+Name = "الرجوع للمكان المحفوظ",
+Callback = function()
+local Root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+if Root and SavedPosition then
+Root.CFrame = SavedPosition
+else
+Rayfield:Notify({Title = "خطأ", Content = "لم تقم بحفظ أي موقع بعد!", Duration = 3})
+end
+end
+})
+
+-- Invisible Character Toggle
+local InvisibleEnabled = false
+MainTab:CreateToggle({
+Name = "إخفاء الشخصية",
+CurrentValue = false,
+Flag = "InvisibleToggle",
+Callback = function(Value)
+InvisibleEnabled = Value
+local Character = LocalPlayer.Character
+if not Character then return end
+
+for _, Obj in ipairs(Character:GetDescendants()) do
+if Obj:IsA("BasePart") and Obj.Name ~= "HumanoidRootPart" then
+Obj.Transparency = Value and 1 or 0
+elseif Obj:IsA("Decal") then
+Obj.Transparency = Value and 1 or 0
+end
+end
+
+end
+})
+
+-- No Player Collision Toggle
+local NoPlayerCollision = false
+local CollisionConnection
+
+AntiFlingTab:CreateToggle({
+Name = "No Player Collision",
+CurrentValue = false,
+Flag = "NoPlayerCollision",
+Callback = function(Value)
+NoPlayerCollision = Value
+if Value then
+CollisionConnection = game:GetService("RunService").Heartbeat:Connect(function()
+for _, Player in ipairs(Players:GetPlayers()) do
+if Player ~= LocalPlayer and Player.Character then
+for _, Part in ipairs(Player.Character:GetDescendants()) do
+if Part:IsA("BasePart") then
+Part.CanCollide = false
+end
+end
+end
+end
+end)
+else
+if CollisionConnection then
+CollisionConnection:Disconnect()
+CollisionConnection = nil
+end
+end
+end
+})
+
+MainTab:CreateButton({
+Name = "تشغيل سكربت VisionHub",
+Callback = function()
+pcall(function()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/orialdev/VisionHub/refs/heads/main/main.lua"))()
+end)
+print("تم تشغيل سكربت")
+end
+})
+
+-- Clipboard Helper Function
+local function copyToClipboard(text)
+if setclipboard then
+setclipboard(text)
+Rayfield:Notify({
+Title = "تم النسخ",
+Content = "تم نسخ: " .. text,
+Duration = 3,
+Image = 4483362458
+})
+else
+Rayfield:Notify({
+Title = "خطأ",
+Content = "الإكزيكيوتر لا يدعم setclipboard",
+Duration = 3,
+Image = 4483362458
+})
+end
+end
+
+CreditsTab:CreateButton({
+Name = "نسخ اليوزر",
+Callback = function()
+copyToClipboard("aoox44x2")
+end
+})
+
+-- Helper Tab Components
+HelperTab:CreateSlider({
+Name = "جودة الرسومات",
+Range = {1,50},
+Increment = 1,
+Suffix = "Level",
+CurrentValue = 10,
+Flag = "Graphics",
+Callback = function(Value)
+GraphicsLevel = Value
+end
+})
+
+HelperTab:CreateParagraph({
+Title = "ملاحظة",
+Content = "انتبه: لو رفعت القيمة كثيرًا قد يسبب ذلك انخفاضًا في الأداء 😯"
+})
+
+-- الشادر الأصفر
+HelperTab:CreateToggle({
+Name = "شادر أصفر",
+CurrentValue = false,
+Flag = "Shader",
+Callback = function(Value)
+if Value then
+Lighting.Brightness = 3
+Lighting.ClockTime = 17
+Lighting.Ambient = Color3.fromRGB(120, 100, 70)
+Lighting.OutdoorAmbient = Color3.fromRGB(140, 120, 90)
+Lighting.ColorShift_Top = Color3.fromRGB(255, 220, 120)
+Lighting.ColorShift_Bottom = Color3.fromRGB(255, 200, 100)
+Lighting.EnvironmentDiffuseScale = 1
+Lighting.EnvironmentSpecularScale = 1
+Lighting.GlobalShadows = true
+
+for _, v in ipairs(Lighting:GetChildren()) do
+if v:IsA("BloomEffect") or v:IsA("BlurEffect") or v:IsA("SunRaysEffect") or v:IsA("ColorCorrectionEffect") then
+if v.Name ~= "HA_ColorCorrection" then
+v.Enabled = false
+end
+end
+end
+
+local cc = Lighting:FindFirstChild("HA_ColorCorrection")      
+ if not cc then      
+    cc = Instance.new("ColorCorrectionEffect")      
+    cc.Name = "HA_ColorCorrection"      
+    cc.Parent = Lighting      
+ end      
+ cc.TintColor = Color3.fromRGB(255, 230, 170)      
+ cc.Brightness = 0.05      
+ cc.Contrast = 0.15      
+ cc.Saturation = -0.05      
+ cc.Enabled = true
+
+else
+Lighting.Brightness = DefaultLighting.Brightness
+Lighting.ClockTime = DefaultLighting.ClockTime
+Lighting.Ambient = DefaultLighting.Ambient
+Lighting.OutdoorAmbient = DefaultLighting.OutdoorAmbient
+Lighting.ColorShift_Top = DefaultLighting.ColorShift_Top
+Lighting.ColorShift_Bottom = DefaultLighting.ColorShift_Bottom
+Lighting.EnvironmentDiffuseScale = DefaultLighting.EnvironmentDiffuseScale
+Lighting.EnvironmentSpecularScale = DefaultLighting.EnvironmentSpecularScale
+Lighting.GlobalShadows = DefaultLighting.GlobalShadows
+
+for _, v in ipairs(Lighting:GetChildren()) do            
+    if v:IsA("BloomEffect") or v:IsA("BlurEffect") or v:IsA("SunRaysEffect") or v:IsA("ColorCorrectionEffect") then            
+       if v.Name ~= "HA_ColorCorrection" then            
+          v.Enabled = true            
+       end            
+    end            
+ end            
+
+ local cc = Lighting:FindFirstChild("HA_ColorCorrection")            
+ if cc then            
+    cc.Enabled = false            
+ end
+
+end
+
+end
+})
+MainTab:CreateButton({
+    Name = "Respawn",
+    Callback = function()
+        local Character = LocalPlayer.Character
+        if Character then
+            Character:BreakJoints()
+        end
+    end
+})
+MainTab:CreateButton({
+    Name = "Teleport to Spawn",
+    Callback = function()
+        local Spawn = workspace:FindFirstChildWhichIsA("SpawnLocation")
+        local Root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+
+        if Spawn and Root then
+            Root.CFrame = Spawn.CFrame + Vector3.new(0,3,0)
+        end
+    end
+})
+MainTab:CreateSlider({
+    Name = "Jump Power",
+    Range = {0,200},
+    Increment = 5,
+    CurrentValue = 50,
+    Callback = function(Value)
+        local Humanoid = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        if Humanoid then
+            Humanoid.UseJumpPower = true
+            Humanoid.JumpPower = Value
+        end
+    end
+})
+MainTab:CreateSlider({
+    Name = "Gravity",
+    Range = {0,196},
+    Increment = 1,
+    CurrentValue = workspace.Gravity,
+    Callback = function(Value)
+        workspace.Gravity = Value
+    end
+})
+MainTab:CreateSlider({
+    Name = "FOV",
+    Range = {50,120},
+    Increment = 1,
+    CurrentValue = workspace.CurrentCamera.FieldOfView,
+    Callback = function(Value)
+        workspace.CurrentCamera.FieldOfView = Value
+    end
+})
+MainTab:CreateToggle({
+    Name = "Sit",
+    CurrentValue = false,
+    Callback = function(Value)
+        local Humanoid = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        if Humanoid then
+            Humanoid.Sit = Value
+        end
+    end
+})
+MainTab:CreateButton({
+Name = "🫥 Invisible Man",
+Callback = function()
+loadstring(game:HttpGet("https://rawscripts.net/raw/Universal-Script-Awesome-Invisible-man-21074"))()
+end
+})
+MainTab:CreateButton({
+Name = "💃 Emotes",
+Callback = function()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/7yd7/Hub/refs/heads/Branch/GUIS/Emotes.lua"))()
+end
+})
+-- ==========================================
+-- [قسم الإعدادات لإدارة الحفظ يدويًا]
+-- ==========================================
+SettingsTab:CreateButton({
+Name = "حفظ الإعدادات الحالية يدويًا",
+Callback = function()
+Rayfield.Configuration:Save()
+Rayfield:Notify({
+Title = "تم الحفظ",
+Content = "تم حفظ جميع الحالات بنجاح!",
+Duration = 3
+})
+end
+})
+
+Rayfield:LoadConfiguration() -- تحميل الإعدادات القديمة تلقائيًا عند تشغيل السكربت
+
+Rayfield:Notify({
+Name = "HA Hub",
+Content = "تم تحميل الواجهة بنجاح وتفعيل تبويب MM2 المطور",
+Duration = 5,
+Image = 4483362458
+})
